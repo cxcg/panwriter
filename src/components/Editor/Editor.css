@@ -1,125 +1,91 @@
-@import './codemirror.css'; /* https://github.com/codemirror/CodeMirror/blob/master/lib/codemirror.css */
+.source-editor {
+  position: relative;
+  background-color: var(--background-color);
+}
 
-.CodeMirror {
+.source-editor-host {
+  height: 100vh;
+}
+
+.source-editor .cm-editor {
+  height: 100%;
   font-family: var(--mono-font);
   color: var(--font-color);
+  background-color: var(--background-color);
   font-size: 17px;
   line-height: 1.8em;
 }
-div.CodeMirror {
-  height: 100vh;
-  background-color: var(--background-color);
+
+.source-editor .cm-editor.cm-focused {
+  outline: none;
 }
 
-/* Make editor resize to fit its content
- * see https://codemirror.net/doc/manual.html#styling
- * and https://codemirror.net/demo/resize.html
- */
-.CodeMirror-scroll {
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-.CodeMirror-lines { /* div holding all the text lines */
-  padding: 60px 50px 50px 50px;
-  max-width: 40em;
-  margin: 0 auto;
+.source-editor .cm-scroller {
+  font-family: inherit;
+  line-height: inherit;
+  overflow: auto;
 }
 
-.CodeMirror-sizer {
-  overflow: hidden;
-}
-
-.CodeMirror-vscrollbar:focus {
-  outline: 0;
-}
-
-.CodeMirror-dialog {
-  font-family: var(--system-font);
-  font-size: 13px;
-  width: 100%;
-  padding: 2px 50px;
+.source-editor .cm-content {
   box-sizing: border-box;
-  background: var(--overlay-transparent-background-color);
-  z-index: 10;
-  position: fixed;
-  bottom: 0;
-}
-.CodeMirror-search-field {
-  font-size: 13px;
-  width: 200px !important;
-  margin-left: 15px;
-}
-.CodeMirror-search-hint {
-  display: none;
+  max-width: calc(40em + 100px);
+  width: 100%;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 60px 50px 50px;
+  font-family: inherit;
+  caret-color: var(--cursor-color);
 }
 
-.CodeMirror div.CodeMirror-cursor {
-  border-left: 1px solid var(--cursor-color);
+.source-editor .cm-line {
+  padding: 0 2px;
 }
 
-.CodeMirror div.CodeMirror-selected {
-  background: var(--input-border-color);
-}
-
-.cm-s-paper .cm-keyword      { color: var(--highlight-font-color); }
-.cm-s-paper .cm-atom         { color: var(--highlight-font-color); }
-.cm-s-paper .cm-variable     { color: var(--font-color); }
-.cm-s-paper .cm-variable-2   { color: var(--font-color); }
-.cm-s-paper .cm-variable-3   { color: var(--font-color); }
-.cm-s-paper .cm-property     { color: var(--font-color); }
-.cm-s-paper .cm-operator     { color: var(--font-color); }
-.cm-s-paper .cm-comment      { color: var(--highlight-font-color); }
-.cm-s-paper .cm-meta         { color: var(--highlight-font-color); }
-.cm-s-paper .cm-qualifier    { color: var(--highlight-font-color); }
-.cm-s-paper .cm-builtin      { color: var(--highlight-font-color); }
-.cm-s-paper .cm-quote        { color: var(--highlight-font-color); }
-.cm-s-paper .cm-hr           { color: var(--highlight-font-color); }
-.cm-s-paper .cm-def          { color: var(--highlight-font-color); }
-.cm-s-paper .cm-image-marker { color: var(--highlight-font-color); }
-
-/* HTML stuff
-.cm-s-paper .cm-bracket    { color: var(--highlight-font-color); }
-.cm-s-paper .cm-tag        { color: var(--highlight-font-color); }
-.cm-s-paper .cm-attribute  { color: var(--highlight-font-color); }
-.cm-s-paper .cm-string     { color: var(--highlight-font-color); }
-.cm-s-paper .cm-string-2   { color: var(--highlight-font-color); }
-*/
-
-.cm-s-paper .cm-link {
-  color: var(--highlight-font-color);
-  text-decoration: none;
-}
-.cm-s-paper .cm-url {
-  color: var(--highlight-font-color);
-  text-decoration: underline;
-}
-
-
-/* Native CodeMirror gutter: do not add a second set of visual line numbers. */
-.source-editor {
-  position: relative;
-}
-
-.source-editor .CodeMirror-gutters {
+.source-editor .cm-gutters {
   background-color: var(--background-color);
-  border-right: none;
-}
-
-.source-editor .CodeMirror-linenumber {
   color: var(--highlight-font-color);
-  padding: 0 10px 0 6px;
+  border-right: none;
   font-size: 0.8em;
   font-variant-numeric: tabular-nums;
 }
 
-.source-editor .cm-fat-cursor .CodeMirror-cursor {
+.source-editor .cm-lineNumbers .cm-gutterElement {
+  padding: 0 10px 0 6px;
+}
+
+.source-editor .cm-cursor,
+.source-editor .cm-dropCursor {
+  border-left-color: var(--cursor-color);
+}
+
+.source-editor .cm-editor .cm-selectionBackground,
+.source-editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+.source-editor .cm-content ::selection {
+  background: var(--input-border-color);
+}
+
+.source-editor .cm-vimCursorLayer .cm-fat-cursor {
   background-color: var(--cursor-color);
   opacity: 0.5;
 }
 
-.source-editor .cm-fat-cursor-mark {
-  background-color: var(--cursor-color);
-  opacity: 0.5;
+.source-editor .cm-panels,
+.source-editor .cm-vim-panel {
+  background: var(--overlay-background-color);
+  color: var(--font-color);
+  font-family: var(--system-font);
+  font-size: 13px;
+  border-color: var(--separator-color);
+}
+
+.source-editor .cm-panel input,
+.source-editor .cm-panel button {
+  color: var(--font-color);
+  background: var(--input-background-color);
+}
+
+.source-editor .cm-searchMatch {
+  background-color: rgba(230, 187, 70, 0.35);
 }
 
 .vim-status {
@@ -143,7 +109,6 @@ div.CodeMirror {
   font-variant-numeric: tabular-nums;
 }
 
-/* The command/search dialog takes precedence over the small mode indicator. */
-.source-editor:has(.CodeMirror-dialog) .vim-status {
+.source-editor:has(.cm-vim-panel, .cm-search) .vim-status {
   display: none;
 }

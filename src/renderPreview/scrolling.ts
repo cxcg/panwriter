@@ -1,156 +1,159 @@
-import { Editor } from 'codemirror'
-import { throttle } from './throttle'
+import { EditorView } from '@codemirror/view'
+import { Text } from '@codemirror/state'
+import { createScrollAnchors, mapScroll } from './scrollMapping'
 
-let editor: Editor
-  , editorOffset = 0
-  , scrollEditorFn: ((e: Event) => void) | undefined
-  , scrollMap: number[] | undefined
-  , reverseScrollMap: number[] | undefined
-  , frameWindow: Window | undefined
-  , scrollSyncTimeout: NodeJS.Timeout | undefined // shared between scrollPreview and scrollEditorFn
-  , paginated = false
+type Direction = 'editor' | 'preview'
+let editor: EditorView | undefined
+let frameWindow: Window | undefined
+let paginated = false
+let sourceMd = ''
+let checkedDoc: Text | undefined
+let sourceMatches = false
+let anchors: ReturnType<typeof createScrollAnchors> | undefined
+let previewObserver: ResizeObserver | undefined
+let scheduled: number | undefined
+let pending: Direction | undefined
+let expectedEditor: number | undefined
+let expectedPreview: number | undefined
+
+export const invalidateScrollMaps = () => { anchors = undefined }
 
 export const printPreview = () => {
-  if (frameWindow) {
-    frameWindow.print()
-  } else {
-    alert('To print, please open a preview view first (e.g. View -> Show Split View)')
-  }
+  if (frameWindow) frameWindow.print()
+  else alert('To print, please open a preview view first (e.g. View -> Show Split View)')
 }
 
 window.ipcApi?.on.printFile(printPreview)
 
-export const initScroll = (contentWindow: Window, isPaginated: boolean) => {
-  paginated = isPaginated
-  resetScrollMaps();
-  frameWindow = contentWindow
-  frameWindow.addEventListener('resize', resetScrollMaps);
-  if (scrollEditorFn) {
-    frameWindow.addEventListener('scroll', scrollEditorFn);
-  }
+const cancelSync = () => {
+  if (scheduled !== undefined) cancelAnimationFrame(scheduled)
+  scheduled = undefined
+  pending = undefined
+  expectedEditor = undefined
+  expectedPreview = undefined
 }
 
 export const clearPreview = () => {
-  frameWindow = undefined;
+  if (frameWindow) {
+    frameWindow.removeEventListener('scroll', onPreviewScroll)
+    frameWindow.removeEventListener('resize', invalidateScrollMaps)
+    frameWindow.removeEventListener('load', invalidateScrollMaps, true)
+  }
+  previewObserver?.disconnect()
+  previewObserver = undefined
+  frameWindow = undefined
+  checkedDoc = undefined
+  cancelSync()
+  invalidateScrollMaps()
+}
+
+export const initScroll = (contentWindow: Window, isPaginated: boolean, renderedMarkdown: string) => {
+  // Paged preview swaps between iframes. Always detach the old listeners.
+  clearPreview()
+  frameWindow = contentWindow
+  paginated = isPaginated
+  sourceMd = renderedMarkdown.replace(/\r\n?/g, '\n')
+  contentWindow.addEventListener('scroll', onPreviewScroll, { passive: true })
+  contentWindow.addEventListener('resize', invalidateScrollMaps)
+  contentWindow.addEventListener('load', invalidateScrollMaps, true)
+  if (typeof ResizeObserver !== 'undefined' && contentWindow.document.body) {
+    previewObserver = new ResizeObserver(invalidateScrollMaps)
+    previewObserver.observe(contentWindow.document.body)
+  }
 }
 
 export const refreshEditor = () => {
-  if (editor) {
-    editor.refresh()
-    resetScrollMaps()
+  editor?.requestMeasure()
+  invalidateScrollMaps()
+}
+
+export const registerScrollEditor = (view: EditorView) => {
+  editor = view
+  checkedDoc = undefined
+  view.scrollDOM.addEventListener('scroll', onEditorScroll, { passive: true })
+  invalidateScrollMaps()
+  return () => {
+    view.scrollDOM.removeEventListener('scroll', onEditorScroll)
+    if (editor === view) {
+      editor = undefined
+      checkedDoc = undefined
+      cancelSync()
+      invalidateScrollMaps()
+    }
   }
 }
 
-export const scrollPreview = throttle(() => {
-  if (frameWindow) {
-    if (!scrollMap) {
-      buildScrollMap(editor, editorOffset);
-    }
-    var scrollTop = Math.round(editor.getScrollInfo().top)
-      , scrollTo = scrollMap![scrollTop]
-      ;
-    if (scrollTo !== undefined && frameWindow) {
-      frameWindow.scrollTo(0, scrollTo);
-    }
-  }
-}, 30, scrollSyncTimeout);
-
-export const registerScrollEditor = (ed: Editor) => {
-  editor = ed;
-  const codeMirrorLines = document.querySelector('.CodeMirror-lines')
-  editorOffset = codeMirrorLines
-    ? parseInt(window.getComputedStyle(codeMirrorLines).getPropertyValue('padding-top'), 10)
-    : 0
-  var editorScrollFrame = document.querySelector('.CodeMirror-scroll')
-
-  scrollEditorFn = throttle( (e: Event) => {
-    e.preventDefault();
-    if (frameWindow !== undefined) {
-      if (!reverseScrollMap) {
-        buildScrollMap(editor, editorOffset);
-      }
-      for (var i=frameWindow.scrollY; i>=0; i--) {
-        if (reverseScrollMap![i] !== undefined) {
-          editorScrollFrame?.scrollTo(0, reverseScrollMap![i])
-          break;
-        }
-      }
-    }
-  }, 30, scrollSyncTimeout);
+function onEditorScroll() {
+  if (!editor) return
+  const actual = editor.scrollDOM.scrollTop
+  const expected = expectedEditor
+  expectedEditor = undefined
+  if (expected !== undefined && Math.abs(expected - actual) <= 1) return
+  schedule('editor')
 }
 
-/*
- * Private functions
- */
+function onPreviewScroll() {
+  if (!frameWindow) return
+  const actual = frameWindow.scrollY
+  const expected = expectedPreview
+  expectedPreview = undefined
+  if (expected !== undefined && Math.abs(expected - actual) <= 1) return
+  schedule('preview')
+}
 
-const buildScrollMap = (editor: Editor, editorOffset: number) => {
-  if (!frameWindow) {
-    console.error('frameWindow was undefined in buildScrollMap')
-    return
+function schedule(direction: Direction) {
+  pending = direction
+  if (scheduled !== undefined) return
+  scheduled = requestAnimationFrame(() => {
+    scheduled = undefined
+    const next = pending
+    pending = undefined
+    if (next) sync(next)
+  })
+}
+
+function sync(direction: Direction) {
+  const view = editor, frame = frameWindow
+  if (!view || !frame || view.scrollDOM.clientHeight === 0) return
+  if (frame.frameElement && frame.frameElement.getClientRects().length === 0) return
+  // An asynchronous preview may still contain the previous document.
+  // Do not use its source-line annotations until that exact text is rendered.
+  if (checkedDoc !== view.state.doc) {
+    checkedDoc = view.state.doc
+    sourceMatches = checkedDoc.toString() === sourceMd
   }
-
-  // scrollMap maps source-editor-line-offsets to preview-element-offsets
-  // (offset is the number of vertical pixels from the top)
-  scrollMap = [];
-  scrollMap[0] = 0;
-  reverseScrollMap = [];
-
-  // lineOffsets[i] holds top-offset of line i in the source editor
-  var lineOffsets = [undefined as any as number, 0]
-    , knownLineOffsets = []
-    , offsetSum = 0
-    ;
-  editor.eachLine((line: any) => {
-    offsetSum += line.height;
-    lineOffsets.push(offsetSum);
-  });
-
-  var lastEl: Element | undefined = undefined
-    , selector = paginated ? '.pagedjs_page_content [data-source-line]'
-                           : 'body > [data-source-line]'
-    ;
-  for (const el of frameWindow.document.querySelectorAll(selector)) {
-    // for each element in the preview with source annotation
-    var line = parseInt(el.getAttribute('data-source-line') || '1', 10)
-      , lineOffset = lineOffsets[line]
-      , elOffset = Math.round(el.getBoundingClientRect().top + frameWindow.scrollY);
-      ;
-    // fill in the target offset for the corresponding editor line
-    if (scrollMap[lineOffset] === undefined) {
-      // after pagination, we can have two elements in the preview
-      // that have the same source line. We only use the first.
-      scrollMap[lineOffset] = elOffset - editorOffset;
-      knownLineOffsets.push(lineOffset)
+  if (!sourceMatches) return
+  if (!anchors) anchors = buildScrollMap(view, frame)
+  if (direction === 'editor') {
+    const target = mapScroll(anchors, view.scrollDOM.scrollTop)
+    if (Math.abs(frame.scrollY - target) > 1) {
+      expectedPreview = target
+      frame.scrollTo(0, target)
     }
-
-    lastEl = el;
-  }
-  if (lastEl) {
-    scrollMap[offsetSum] = Math.ceil(lastEl.getBoundingClientRect().bottom + frameWindow.scrollY);
-    knownLineOffsets.push(offsetSum);
-  }
-
-  if (knownLineOffsets[0] !== 0) {
-    // make sure line zero is in the list, to guarantee a smooth scrolling start
-    knownLineOffsets.unshift(0);
-  }
-
-  // fill in the blanks by interpolating between the two closest known line offsets
-  var j = 0;
-  for (var i=1; i < offsetSum; i++) {
-    if (scrollMap[i] === undefined) {
-      var a = knownLineOffsets[j]
-        , b = knownLineOffsets[j + 1]
-        ;
-      scrollMap[i] = Math.round(( scrollMap[b]*(i - a) + scrollMap[a]*(b - i) ) / (b - a));
-    } else {
-      j++;
+  } else {
+    const target = mapScroll(anchors, frame.scrollY, true)
+    if (Math.abs(view.scrollDOM.scrollTop - target) > 1) {
+      expectedEditor = target
+      view.scrollDOM.scrollTop = target
     }
-    reverseScrollMap[ scrollMap[i] ] = i;
   }
 }
 
-const resetScrollMaps = () => {
-  scrollMap = undefined;
-  reverseScrollMap = undefined;
+function buildScrollMap(view: EditorView, frame: Window) {
+  const root = frame.document.scrollingElement
+  const sourceMax = Math.max(0, view.scrollDOM.scrollHeight - view.scrollDOM.clientHeight)
+  const previewMax = root ? Math.max(0, root.scrollHeight - root.clientHeight) : 0
+  const points = []
+  const seen = new Set<number>()
+  const selector = paginated ? '.pagedjs_page_content [data-source-line]' : 'body > [data-source-line]'
+  for (const el of frame.document.querySelectorAll(selector)) {
+    const line = Number(el.getAttribute('data-source-line'))
+    if (!Number.isInteger(line) || line < 1 || line > view.state.doc.lines || seen.has(line)) continue
+    seen.add(line)
+    points.push({
+      source: view.lineBlockAt(view.state.doc.line(line).from).top,
+      preview: el.getBoundingClientRect().top + frame.scrollY - view.documentPadding.top
+    })
+  }
+  return createScrollAnchors(points, sourceMax, previewMax)
 }

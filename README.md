@@ -35,6 +35,8 @@ Install git (if you haven't already) and [install Volta](https://docs.volta.sh/g
 
 Check out the `package.json` for more scripts to run.
 
+For editor regression tests, use `npm ci --legacy-peer-deps`, then `npm run test:editor` and `npm run electron:build`. The Colab `electron_build.ipynb` uses the same locked dependencies and runs tests by default.
+
 
 ## Powered by
 
@@ -42,7 +44,8 @@ PanWriter is powered by (amongst other open source libraries):
 
 - [pandoc](http://pandoc.org) (import/export)
 - [Electron](https://electronjs.org) (app framework)
-- [CodeMirror](https://codemirror.net) (editor)
+- [CodeMirror 6](https://codemirror.net) (editor)
+- [@replit/codemirror-vim](https://github.com/replit/codemirror-vim) (optional Vim keybindings)
 - For the preview pane:
     - [pagedjs](https://gitlab.pagedmedia.org/tools/pagedjs)
     - [markdown-it](https://github.com/markdown-it/markdown-it#markdown-it)

@@ -1,75 +1,59 @@
-import CodeMirror, { Editor } from 'codemirror'
-import 'codemirror/keymap/vim'
+import { Vim, getCM, vim } from '@replit/codemirror-vim'
+import { EditorView } from '@codemirror/view'
+import { createClipboardRegister } from './editorHelpers'
+
+export { Vim, getCM, vim }
 
 export interface VimModeEvent {
   mode: 'normal' | 'insert' | 'visual' | 'replace'
   subMode?: 'linewise' | 'blockwise' | ''
 }
 
-interface ExternalRegister {
-  linewise: boolean
-  blockwise: boolean
-  setText(text: string, linewise?: boolean, blockwise?: boolean): void
-  pushText(text: string, linewise?: boolean): void
-  clear(): void
-  toString(): string
+interface DesktopVimHooks {
+  readText(): string
+  writeText(value: string): boolean
+  save(): void
 }
 
-interface VimApi {
-  defineRegister(name: string, register: ExternalRegister): void
-  exitInsertMode(editor: Editor): void
-  exitVisualMode(editor: Editor): void
-}
+let desktopHooks: DesktopVimHooks | undefined
+let installed = false
 
-// The Vim addon exposes this API, which the locked CodeMirror type definitions
-// do not fully describe.
-export const Vim = (CodeMirror as unknown as { Vim: VimApi }).Vim
+export const installDesktopVim = (hooks: DesktopVimHooks) => {
+  desktopHooks = hooks
+  if (installed) return
 
-const normalize = (text: string) => text.replace(/\r\n?/g, '\n')
-
-if (window.ipcApi) {
-  // '+' and '*' are aliases for the desktop system clipboard. Keep Vim's
-  // line/block metadata while the clipboard still contains our own text.
-  let lastText: string | undefined
-  const register: ExternalRegister = {
-    linewise: false,
-    blockwise: false,
-    setText(text, linewise = false, blockwise = false) {
-      const value = normalize(text)
-      if (window.ipcApi?.clipboard.writeText(value)) {
-        lastText = value
-        this.linewise = linewise
-        this.blockwise = blockwise
-      }
-    },
-    pushText(text, linewise = false) {
-      const current = this.toString()
-      this.setText(current + text, this.linewise || linewise, false)
-    },
-    clear() {
-      this.setText('')
-    },
-    toString() {
-      const value = normalize(window.ipcApi?.clipboard.readText() || '')
-      if (value !== lastText) {
-        this.linewise = value.endsWith('\n')
-        this.blockwise = false
-        lastText = value
-      }
-      return value
+  // 6.4.0 already defines '+' and handles it with navigator.clipboard.
+  // Use a separate external register and map the explicit register prefix
+  // in normal/visual mode to the synchronous Electron clipboard instead.
+  // Do not redefine '+' or replace the browser's global Clipboard API.
+  const register = createClipboardRegister({
+    readText: () => desktopHooks?.readText() || '',
+    writeText: value => desktopHooks?.writeText(value) || false
+  })
+  Vim.defineRegister('*', register as unknown as Parameters<typeof Vim.defineRegister>[1])
+  Vim.map('"+', '"*', 'normal')
+  Vim.map('"+', '"*', 'visual')
+  Vim.defineEx('write', 'w', (_cm, params) => {
+    if (params.argString?.trim()) {
+      window.alert('Use File > Save As to save to another path.')
+      return
     }
-  }
-  Vim.defineRegister('+', register)
-  Vim.defineRegister('*', register)
-
-  // CodeMirror's built-in :w / :write dispatches commands.save.
-  CodeMirror.commands.save = () => window.ipcApi?.send.saveDocument()
+    desktopHooks?.save()
+  })
+  installed = true
 }
 
-export const vimModeLabel = (event: VimModeEvent): string => {
-  if (event.mode === 'visual') {
-    if (event.subMode === 'linewise') return 'VISUAL LINE'
-    if (event.subMode === 'blockwise') return 'VISUAL BLOCK'
+export const inVimInsertMode = (view: EditorView): boolean =>
+  !!getCM(view)?.state.vim?.insertMode
+
+export const leaveVim = (view: EditorView) => {
+  const cm = getCM(view)
+  if (!cm?.state.vim) return
+  // The addon installs additional change handlers in Insert and Visual.
+  // Exit these modes before the compartment destroys the adapter.
+  if (cm.state.vim.insertMode) {
+    Vim.exitInsertMode(cm as Parameters<typeof Vim.exitInsertMode>[0], true)
+  } else if (cm.state.vim.visualMode) {
+    Vim.exitVisualMode(cm as Parameters<typeof Vim.exitVisualMode>[0])
   }
-  return event.mode.toUpperCase()
 }

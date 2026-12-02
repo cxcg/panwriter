@@ -33,7 +33,7 @@ const renderNext = (state: AppState) => {
       .then(contentWindow => {
         renderInProgress = false
         if (contentWindow) {
-          initScroll(contentWindow, state.paginated)
+          initScroll(contentWindow, state.paginated, state.doc.md)
         }
         renderNext(stateBuffer)
       })

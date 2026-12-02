@@ -87,20 +87,20 @@ select:focus {
 
 @media (max-width: 900px) {
   /* small window and split view */
-  .app.split .CodeMirror {
+  .app.split .cm-editor {
     font-size: 15px;
   }
-  .app.split .CodeMirror-lines {
+  .app.split .cm-content {
     padding-left: 15px;
     padding-right: 15px;
   }
 }
 @media (max-width: 500px) {
   /* even smaller window */
-  div.CodeMirror {
+  .source-editor .cm-editor {
     font-size: 15px;
   }
-  div.CodeMirror-lines {
+  .source-editor .cm-content {
     padding-left: 15px;
     padding-right: 15px;
   }
@@ -108,17 +108,17 @@ select:focus {
 
 @media (min-width: 1000px) {
   /* large screen */
-  .app.onlyeditor .CodeMirror {
+  .app.onlyeditor .cm-editor {
     font-size: 19px;
   }
 }
 
 
-.react-codemirror2 {
+.source-editor {
   background-color: var(--background-color);
 }
 
 /* Hide text editor when metaEditor is open */
-.metaeditor + .react-codemirror2 {
+.metaeditor + .source-editor {
   display: none;
 }
