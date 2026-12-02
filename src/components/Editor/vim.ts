@@ -63,7 +63,10 @@ if (window.ipcApi) {
   Vim.defineRegister('*', register)
 
   // CodeMirror's built-in :w / :write dispatches commands.save.
-  CodeMirror.commands.save = () => window.ipcApi?.send.saveDocument()
+  // CommandActions in @types/codemirror 0.0.102 omits this runtime extension.
+  Object.assign(CodeMirror.commands, {
+    save: () => window.ipcApi?.send.saveDocument()
+  })
 }
 
 export const vimModeLabel = (event: VimModeEvent): string => {
