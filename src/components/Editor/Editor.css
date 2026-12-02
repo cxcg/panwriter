@@ -93,3 +93,57 @@ div.CodeMirror {
   color: var(--highlight-font-color);
   text-decoration: underline;
 }
+
+
+/* Native CodeMirror gutter: do not add a second set of visual line numbers. */
+.source-editor {
+  position: relative;
+}
+
+.source-editor .CodeMirror-gutters {
+  background-color: var(--background-color);
+  border-right: none;
+}
+
+.source-editor .CodeMirror-linenumber {
+  color: var(--highlight-font-color);
+  padding: 0 10px 0 6px;
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+}
+
+.source-editor .cm-fat-cursor .CodeMirror-cursor {
+  background-color: var(--cursor-color);
+  opacity: 0.5;
+}
+
+.source-editor .cm-fat-cursor-mark {
+  background-color: var(--cursor-color);
+  opacity: 0.5;
+}
+
+.vim-status {
+  position: absolute;
+  z-index: 5;
+  right: 12px;
+  bottom: 6px;
+  display: flex;
+  gap: 14px;
+  padding: 3px 7px;
+  font-family: var(--system-font);
+  font-size: 11px;
+  color: var(--font-color);
+  background: var(--overlay-background-color);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.vim-position {
+  color: var(--highlight-font-color);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The command/search dialog takes precedence over the small mode indicator. */
+.source-editor:has(.CodeMirror-dialog) .vim-status {
+  display: none;
+}

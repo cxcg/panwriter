@@ -1,21 +1,21 @@
-import { app, BrowserWindow, dialog, Menu } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 import * as path from 'path'
 import * as fs from 'fs'
 
 import * as ipc from './ipc'
 import { fileExportDialog, fileExportHTMLToClipboard, fileExportLikePrevious, fileExportToClipboard } from './pandoc/export'
-import { Doc } from '../src/appState/AppState'
+import { Doc, EditorPreferenceKey } from '../src/appState/AppState'
 import { importFile } from './pandoc/import'
 import { saveFile, openFile } from './file'
 import { Message } from './preload'
 import { clearRecentFiles, getRecentFiles } from './recentFiles'
-import { loadSettings } from './settings'
+import { loadSettings, saveEditorSetting } from './settings'
 
 const { autoUpdater } = require('electron-updater')
 require('fix-path')() // needed to execute pandoc on macOS prod build
 
 let appWillQuit = false
-const settingsPromise = loadSettings()
+let settingsPromise = loadSettings()
 
 
 declare class CustomBrowserWindow extends Electron.BrowserWindow {
@@ -29,6 +29,33 @@ const windows: CustomBrowserWindow[] = []
 const mdExtensions = ['md', 'txt', 'markdown']
 
 ipc.init()
+
+ipcMain.on('saveDocument', event => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  if (win && !win.isDestroyed()) {
+    ipc.getDoc(win).then(doc => saveFile(win, doc)).catch(error => {
+      console.warn('Could not save document', error)
+    })
+  }
+})
+
+// The main process owns the preferences and broadcasts the same snapshot to
+// every window. Persist first, so a failed write cannot leave a misleading menu.
+const updateEditorSetting = (key: EditorPreferenceKey, enabled: boolean) => {
+  settingsPromise = settingsPromise.then(async current => {
+    try {
+      const settings = await saveEditorSetting(key, enabled)
+      windows.forEach(win => {
+        if (!win.isDestroyed()) ipc.sendMessage(win, { type: 'loadSettings', settings })
+      })
+      return settings
+    } catch (error) {
+      dialog.showErrorBox('Could not save editor settings', (error as Error).message)
+      return current
+    }
+  })
+  void setMenu(windows.some(win => !win.isDestroyed() && !win.isMinimized()), true)
+}
 
 const createWindow = async (filePath?: string, toImport=false, wasCreatedOnStartup=false) => {
   const win: CustomBrowserWindow = new BrowserWindow({
@@ -44,6 +71,7 @@ const createWindow = async (filePath?: string, toImport=false, wasCreatedOnStart
       }
     })
 
+  ipc.installEditorShortcutHandling(win)
   win.wasCreatedOnStartup = wasCreatedOnStartup
   win.setTitle('Untitled')
 
@@ -73,19 +101,20 @@ const createWindow = async (filePath?: string, toImport=false, wasCreatedOnStart
     win.webContents.openDevTools()
   }
 
-  if (filePath) {
-    const doc = toImport
-      ? await importFile(win, filePath)
-      : await openFile(win, filePath)
-    const settings = await settingsPromise
-    if (doc) {
-      await windowReady
-      ipc.sendMessage(win, { type: 'initDoc', doc, settings })
-    } else {
-      ipc.sendMessage(win, { type: 'loadSettings', settings })
-    }
-  }
+  const doc = filePath
+    ? (toImport ? await importFile(win, filePath) : await openFile(win, filePath))
+    : undefined
+  if (win.isDestroyed()) return
   await windowReady
+  if (win.isDestroyed()) return
+  const settings = await settingsPromise
+  if (win.isDestroyed()) return
+  // Apply preferences to blank documents as well as opened/imported files.
+  if (doc) {
+    ipc.sendMessage(win, { type: 'initDoc', doc, settings })
+  } else {
+    ipc.sendMessage(win, { type: 'loadSettings', settings })
+  }
   ipc.sendPlatform(win)
   win.show()
   setMenu()
@@ -269,6 +298,7 @@ const windowSendMessage = async (msg: Message) => {
 
 const setMenu = async (aWindowIsOpen=true, useRecentFilesCache=false) => {
   const recentFiles = await getRecentFiles(useRecentFilesCache)
+  const settings = await settingsPromise
   const template: Electron.MenuItemConstructorOptions[] = [
     { label: 'File'
     , submenu: [
@@ -401,6 +431,21 @@ const setMenu = async (aWindowIsOpen=true, useRecentFilesCache=false) => {
         , accelerator: 'CmdOrCtrl+3'
         , click: () => windowSendMessage({ type: 'split', split: 'onlyPreview' })
         , enabled: aWindowIsOpen
+        }
+      , {type: 'separator'}
+      , { id: 'vim-mode'
+        , label: 'Vim Mode'
+        , type: 'checkbox'
+        , checked: settings.vimMode
+        , enabled: aWindowIsOpen
+        , click: item => updateEditorSetting('vimMode', item.checked)
+        }
+      , { id: 'show-line-numbers'
+        , label: 'Show Line Numbers'
+        , type: 'checkbox'
+        , checked: settings.showLineNumbers
+        , enabled: aWindowIsOpen
+        , click: item => updateEditorSetting('showLineNumbers', item.checked)
         }
       , {type: 'separator'}
       , {role: 'toggledevtools' as Electron.MenuItemConstructorOptions['role']}

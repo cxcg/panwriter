@@ -37,6 +37,7 @@ export const clearPreview = () => {
 export const refreshEditor = () => {
   if (editor) {
     editor.refresh()
+    resetScrollMaps()
   }
 }
 

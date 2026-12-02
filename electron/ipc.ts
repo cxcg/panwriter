@@ -1,12 +1,58 @@
-import { BrowserWindow, ipcMain, shell } from 'electron'
+import { BrowserWindow, clipboard, ipcMain, shell, WebContents } from 'electron'
 import { Doc } from '../src/appState/AppState'
 import { readDataDirFile } from './dataDir'
 import { Message } from './preload'
+import { EditorShortcutContext, shouldIgnoreMenuShortcut } from '../src/appState/editorPreferences'
+
+const shortcutContexts = new WeakMap<WebContents, EditorShortcutContext>()
+
+export const installEditorShortcutHandling = (win: BrowserWindow) => {
+  win.webContents.on('before-input-event', (_event, input) => {
+    win.webContents.setIgnoreMenuShortcuts(shouldIgnoreMenuShortcut(shortcutContexts.get(win.webContents), input))
+  })
+  win.on('blur', () => {
+    if (!win.isDestroyed()) win.webContents.setIgnoreMenuShortcuts(false)
+  })
+  win.webContents.on('did-start-navigation', (_event, _url, _inPlace, isMainFrame) => {
+    if (isMainFrame) shortcutContexts.delete(win.webContents)
+  })
+}
 
 // this file contains the IPC functionality of the main process.
 // for the renderer process's part see electron/preload.ts
 
 export const init = () => {
+  ipcMain.on('editorShortcutContext', (event, active: unknown, insertMode: unknown) => {
+    if (typeof active === 'boolean' && typeof insertMode === 'boolean') {
+      shortcutContexts.set(event.sender, { active, insertMode })
+      if (!active) event.sender.setIgnoreMenuShortcuts(false)
+    }
+  })
+
+  // Vim's external registers have a synchronous interface. Expose only
+  // plain-text clipboard reads/writes, not the Electron clipboard object.
+  ipcMain.on('vimClipboardRead', event => {
+    try {
+      event.returnValue = clipboard.readText()
+    } catch (error) {
+      console.warn('Could not read clipboard', error)
+      event.returnValue = ''
+    }
+  })
+  ipcMain.on('vimClipboardWrite', (event, value: unknown) => {
+    try {
+      if (typeof value !== 'string') {
+        event.returnValue = false
+        return
+      }
+      clipboard.writeText(value)
+      event.returnValue = true
+    } catch (error) {
+      console.warn('Could not write clipboard', error)
+      event.returnValue = false
+    }
+  })
+
   ipcMain.on('close', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     win?.close()

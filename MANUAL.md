@@ -70,9 +70,23 @@ If the directory does not exist, you can create it.
 
 ## Settings
 
-If you put a `settings.yaml` file in the data directory, PanWriter will read it on startup. Possible fields are currently only:
+PanWriter reads `settings.yaml` in the data directory on startup. The following settings are supported (defaults shown):
 
     autoUpdateApp: true
+    vimMode: false
+    showLineNumbers: false
+
+### Vim mode and source line numbers
+
+Use **View → Vim Mode** and **View → Show Line Numbers** to enable or disable the features independently. Changes take effect without reloading the document, apply to all windows in the same application instance, and are saved automatically. On Windows the settings file is `%APPDATA%\\PanWriterUserData\\settings.yaml`. These desktop menu preferences are not document metadata and do not change the Markdown or exported files.
+
+Vim mode uses CodeMirror's built-in Vim keymap. The source editor displays the current mode and cursor position when enabled. Standard motions, text objects, operators, visual and visual-block selection, search, substitutions and undo/redo use Vim keys. For example, use `i` to insert, `Esc` to return to Normal, `ggVG` to select the full document, and `u` to undo. `"+y` / `"+p` use the system clipboard (the `*` register is an alias); ordinary yanks stay in Vim's registers. Use `:w` or `Ctrl+S` (`Cmd+S` on macOS) to save the current document. For a new document, this opens Save As. CodeMirror Vim is not a full Vim or Neovim runtime; plugins and vimrc files are not loaded.
+
+When Vim has focus, conflicting unshifted Ctrl shortcuts in Normal and Visual modes are passed to Vim rather than the native menu. Menu commands remain clickable; native paste remains available in Insert mode. The preview, metadata editor and other input fields keep their normal key bindings.
+
+Line numbers count actual Markdown source lines, including the YAML front matter, not wrapped screen lines. They are never included in the preview or exported document.
+
+**Regression checklist:** toggle both options independently; verify all four combinations, restart with a blank or opened document, and open a second window. Exercise `i`, `Esc`, `dd`, `u`, `Ctrl+R`, `V`, `Ctrl+V`, `ggVG`, `"+y`, `"+p`, `/`, `:%s`, and `:w`. Verify typing, Chinese IME composition, list continuation and formatting in ordinary editing and Vim Insert mode; check Save/Save As, dirty state, metadata, split/paginated preview, scroll synchronization after toggling line numbers, and light/dark themes.
 
 ## Default CSS and YAML
 

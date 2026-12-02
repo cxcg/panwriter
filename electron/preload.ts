@@ -47,6 +47,13 @@ const chooseFormat = async (fmt: string): Promise<boolean> =>
 const readDataDirFile = async (fileName: string): Promise<Meta | undefined> =>
   ipcRenderer.invoke('readDataDirFile', fileName)
 
+// Return an unsubscribe callback and never expose the raw IPC event.
+const listen = (channel: string, cb: () => void): (() => void) => {
+  const listener = () => cb()
+  ipcRenderer.on(channel, listener)
+  return () => { ipcRenderer.removeListener(channel, listener) }
+}
+
 const ipcApi = {
   setStateAndDispatch: (s: AppState, d: Disp) => {
     state = s
@@ -57,16 +64,22 @@ const ipcApi = {
   , minimize:         () => ipcRenderer.send('minimize')
   , maximize:         () => ipcRenderer.send('maximize')
   , openLink:         (lnk: string) => { if (typeof lnk === 'string') ipcRenderer.send('openLink', lnk) }
+  , saveDocument:     () => ipcRenderer.send('saveDocument')
+  , editorShortcutContext: (active: boolean, insertMode: boolean) => ipcRenderer.send('editorShortcutContext', active, insertMode)
   }
 , on: {
-    addBold:          (cb: () => void)          => ipcRenderer.on('addBold',          cb)
-  , addItalic:        (cb: () => void)          => ipcRenderer.on('addItalic',        cb)
-  , addStrikethrough: (cb: () => void)          => ipcRenderer.on('addStrikethrough', cb)
-  , find:             (cb: () => void)          => ipcRenderer.on('find',             cb)
-  , findNext:         (cb: () => void)          => ipcRenderer.on('findNext',         cb)
-  , findPrevious:     (cb: () => void)          => ipcRenderer.on('findPrevious',     cb)
+    addBold:          (cb: () => void)          => listen('addBold', cb)
+  , addItalic:        (cb: () => void)          => listen('addItalic', cb)
+  , addStrikethrough: (cb: () => void)          => listen('addStrikethrough', cb)
+  , find:             (cb: () => void)          => listen('find', cb)
+  , findNext:         (cb: () => void)          => listen('findNext', cb)
+  , findPrevious:     (cb: () => void)          => listen('findPrevious', cb)
   , printFile:        (cb: () => void)          => ipcRenderer.on('printFile',        cb)
   , sendPlatform:     (cb: (p: string) => void) => ipcRenderer.once('sendPlatform',   (_e, p) => cb(p))
+  }
+, clipboard: {
+    readText: (): string => ipcRenderer.sendSync('vimClipboardRead')
+  , writeText: (value: string): boolean => ipcRenderer.sendSync('vimClipboardWrite', value)
   }
 , chooseFormat
 , readDataDirFile
